@@ -2,6 +2,11 @@
 // RYRACH SYSTEMS — AGENTS PORTAL DASHBOARD
 // Agent No + PIN session. Tabs: Home / Bundles / Sell /
 // Licenses / Payments. Talks to Supabase RPC functions.
+//
+// NEW: the Sell tab prices now come LIVE from the database
+// (the price list the admin edits in /admin -> Prices). The
+// static AGENT_CATALOG file is kept only as a fallback in case
+// the server has no price list yet.
 // ============================================================
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -77,6 +82,18 @@ function fmtDate(s) {
   return new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+// Turns the database "period_months" into the label the agent sees:
+// null = one-time, 1 = month, 3 = quarter, 6 = 6 months, 12 = year.
+function periodLabel(months) {
+  const m = months == null ? null : Number(months)
+  if (m === null || !Number.isFinite(m)) return 'one-time'
+  if (m === 1) return 'month'
+  if (m === 3) return 'quarter'
+  if (m === 6) return '6 months'
+  if (m === 12) return 'year'
+  return m + ' months'
+}
+
 function chipFor(status) {
   return CHIP[status] || 'ap-chip'
 }
@@ -84,7 +101,7 @@ function chipFor(status) {
 function expiryChip(l) {
   if (l.status === 'revoked') return { cls: 'ap-chip ap-chip-bad', txt: 'Revoked' }
   const n = daysLeft(l.expires_at)
-  if (n === null) return { cls: 'ap-chip', txt: '—' }
+  if (n === null) return { cls: 'ap-chip', txt: 'No expiry' }
   if (n <= 0) return { cls: 'ap-chip ap-chip-bad', txt: 'Expired' }
   if (n <= 7) return { cls: 'ap-chip ap-chip-bad', txt: n + ' day' + (n === 1 ? '' : 's') + ' left' }
   if (n <= 30) return { cls: 'ap-chip ap-chip-wait', txt: n + ' days left' }
@@ -165,6 +182,26 @@ export default function AgentDashboard() {
   const licenses = data.licenses || []
   const payments = data.payments || []
 
+  // LIVE PRICE LIST from the database (admin edits it in /admin -> Prices).
+  // Falls back to the static file if the server has none yet.
+  const catalog =
+    Array.isArray(data.catalog) && data.catalog.length > 0
+      ? data.catalog.map((p) => ({
+          slug: p.slug,
+          title: p.title,
+          blurb: p.blurb || '',
+          installationFee: Number(p.installation_fee_mk || 0),
+          plans: (p.plans || []).map((pl) => ({
+            name: pl.name,
+            price: Number(pl.price_mk || 0),
+            period: periodLabel(pl.period_months),
+          })),
+        }))
+      : AGENT_CATALOG
+
+  const salePct = Number(settings.sale_commission_pct == null ? 30 : settings.sale_commission_pct)
+  const renewalPct = Number(settings.renewal_commission_pct == null ? 20 : settings.renewal_commission_pct)
+
   const month = blantyreToday().slice(0, 7)
   const today = Number(blantyreToday().slice(8, 10))
   const openDay = Number(settings.claims_open_day || 1)
@@ -178,6 +215,7 @@ export default function AgentDashboard() {
   const activeLicenses = licenses.filter((l) => l.status === 'active')
   const pendingRequests = requests.filter((r) => r.status === 'pending')
   const soonest = activeLicenses
+    .filter((l) => l.expires_at)
     .slice()
     .sort((a, b) => (a.expires_at < b.expires_at ? -1 : 1))[0]
 
@@ -312,7 +350,7 @@ export default function AgentDashboard() {
             <ul>
               <li><strong>Day {openDay}–{closeDay}:</strong> claim your data + call bundles (Bundles tab).</li>
               <li><strong>Sell:</strong> pick a system + plan, send the client's details — the request lands with the admin.</li>
-              <li><strong>Commissions:</strong> 30% of every confirmed new-sale payment, 20% of renewals — booked automatically.</li>
+              <li><strong>Commissions:</strong> {salePct}% of every confirmed new-sale payment, {renewalPct}% of renewals — booked automatically.</li>
             </ul>
           </div>
         </div>
@@ -359,11 +397,11 @@ export default function AgentDashboard() {
           {!sel ? (
             <div>
               <h3 className="ap-h3">Choose a system to sell</h3>
-              {AGENT_CATALOG.map((p) => (
+              {catalog.map((p) => (
                 <div key={p.slug} className="ap-card">
                   <strong>{p.title}</strong>
                   <p className="ap-muted">{p.blurb}</p>
-                  <p>Installation: <strong>{mk(p.installationFee)}</strong></p>
+                  <p>Activation fee: <strong>{mk(p.installationFee)}</strong></p>
                   <div className="ap-plans">
                     {p.plans.map((pl) => (
                       <button
@@ -371,7 +409,7 @@ export default function AgentDashboard() {
                         className="ap-plan"
                         onClick={() => setSel({ ...p, plan: pl })}
                       >
-                        {pl.name} — {mk(pl.price)}/{pl.period}
+                        {pl.name} — {mk(pl.price)}{pl.period === 'one-time' ? ' one-time' : '/' + pl.period}
                       </button>
                     ))}
                   </div>
@@ -383,9 +421,10 @@ export default function AgentDashboard() {
               <button type="button" className="ap-back" onClick={() => setSel(null)}>← Change plan</button>
               <h3 className="ap-h3">{sel.title}</h3>
               <p>
-                Plan: <strong>{sel.plan.name}</strong> — {mk(sel.plan.price)}/{sel.plan.period}
+                Plan: <strong>{sel.plan.name}</strong> —{' '}
+                {mk(sel.plan.price)}{sel.plan.period === 'one-time' ? ' one-time' : '/' + sel.plan.period}
                 <br />
-                Installation: <strong>{mk(sel.installationFee)}</strong>
+                Activation fee: <strong>{mk(sel.installationFee)}</strong>
               </p>
               <label className="ap-label">Client name *</label>
               <input className="ap-input" name="client_name" value={client.client_name} onChange={setClientField} required />
@@ -438,7 +477,7 @@ export default function AgentDashboard() {
                 <p className="ap-muted">
                   {l.product_title} — {l.client_name}{l.client_org ? ' (' + l.client_org + ')' : ''}
                   <br />
-                  Started {fmtDate(l.starts_at)} · Expires {fmtDate(l.expires_at)}
+                  Started {fmtDate(l.starts_at)} · {l.expires_at ? 'Expires ' + fmtDate(l.expires_at) : 'One-time — no expiry'}
                 </p>
                 {l.license_code ? (
                   <div className="ap-actions">
