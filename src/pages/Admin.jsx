@@ -34,7 +34,7 @@ const CSS = `
 .adm-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .adm-top h1{font-size:22px;margin:0;color:#4c1d95}
 .adm-user{font-size:12px;color:#6b7280}
-.adm-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;-webkit-overflow-scrolling:touch}
+.adm-tabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:6px;margin-bottom:12px}
 .adm-tab{white-space:nowrap;border:1px solid #ddd6fe;background:#fff;color:#4c1d95;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;cursor:pointer}
 .adm-tab.adm-tab-on{background:#4c1d95;color:#fff;border-color:#4c1d95}
 .adm-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
@@ -135,6 +135,9 @@ export default function Admin() {
   // ----- agents tab -----
   const [newAgent, setNewAgent] = useState({ full_name: '', phone: '', base: '', pin: '' })
   const [created, setCreated] = useState(null) // { number, pin, name }
+
+  // ----- requests tab: manual license keys (request id -> typed key) -----
+  const [licKeys, setLicKeys] = useState({})
 
   // ----- prices tab -----
   const [newProduct, setNewProduct] = useState(null) // { title, blurb, activation_fee_mk }
@@ -365,7 +368,10 @@ export default function Admin() {
 
   // ---------- requests + licenses ----------
   async function approveRequest(rq) {
-    const r = await callRpc('admin_approve_request', { p_request_id: rq.id })
+    const manual = (licKeys[rq.id] || '').trim()
+    const args = { p_request_id: rq.id }
+    if (manual) args.p_license_key = manual
+    const r = await callRpc('admin_approve_request', args)
     if (!r.ok) return flash(false, r.error || 'Could not approve the request.')
     flash(
       true,
@@ -373,6 +379,19 @@ export default function Admin() {
         (r.expires_at ? ' — expires ' + fmtDate(r.expires_at) + '.' : ' — one-time, no expiry.') +
         ' It is now in the agent\u2019s Licenses tab.'
     )
+    setLicKeys((m) => ({ ...m, [rq.id]: '' }))
+    loadLists()
+  }
+
+  async function changeLicenseKey(l) {
+    const key = window.prompt('Type the NEW license key for this client:', l.license_code)
+    if (key === null) return
+    const nk = key.trim()
+    if (!nk) return flash(false, 'The key cannot be empty.')
+    if (nk === l.license_code) return
+    const { error } = await supabase.from('licenses').update({ license_code: nk }).eq('id', l.id)
+    if (error) return flash(false, error.message)
+    flash(true, 'License key changed to ' + nk + '. The agent sees the new key right away.')
     loadLists()
   }
 
@@ -878,9 +897,20 @@ export default function Admin() {
                 <span className={chipCls(rq.status)}>{rq.status}</span>
               </div>
               {rq.status === 'pending' ? (
-                <div className="adm-actions">
-                  <button className="adm-btn" onClick={() => approveRequest(rq)}>Approve + issue license</button>
-                  <button className="adm-btn adm-btn-ghost" onClick={() => rejectRequest(rq)}>Reject</button>
+                <div>
+                  <div className="adm-actions">
+                    <input
+                      className="adm-input"
+                      style={{ maxWidth: 360 }}
+                      placeholder="License key (leave empty = auto-generate)"
+                      value={licKeys[rq.id] || ''}
+                      onChange={(e) => setLicKeys((m) => ({ ...m, [rq.id]: e.target.value }))}
+                    />
+                  </div>
+                  <div className="adm-actions">
+                    <button className="adm-btn" onClick={() => approveRequest(rq)}>Approve + issue license</button>
+                    <button className="adm-btn adm-btn-ghost" onClick={() => rejectRequest(rq)}>Reject</button>
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -906,6 +936,9 @@ export default function Admin() {
               <div className="adm-actions">
                 <button className="adm-btn adm-btn-ghost" onClick={() => toggleLicense(l)}>
                   {l.status === 'active' ? 'Revoke' : 'Restore'}
+                </button>
+                <button className="adm-btn adm-btn-ghost" onClick={() => changeLicenseKey(l)}>
+                  Change key
                 </button>
               </div>
             </div>
