@@ -73,8 +73,13 @@ function blantyreToday() {
 
 function daysLeft(dateStr) {
   if (!dateStr) return null
-  const d = new Date(dateStr + 'T00:00:00')
-  return Math.ceil((d.getTime() - Date.now()) / 86400000)
+  // accepts both '2026-12-15' and full timestamps like '2026-12-15T13:38:06+00:00'
+  const d = new Date(dateStr)
+  if (isNaN(d.getTime())) return null
+  const today = new Date()
+  const a = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const b = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  return Math.round((a - b) / 86400000)
 }
 
 function fmtDate(s) {
@@ -98,6 +103,17 @@ function chipFor(status) {
   return CHIP[status] || 'ap-chip'
 }
 
+// On screen the key shows only its front part. The full key comes out
+// with the Show button or goes to the clipboard with Copy.
+function maskCode(code) {
+  if (!code) return ''
+  const parts = String(code).split('-')
+  if (parts.length >= 4) return parts[0] + '-' + parts[1] + '-••••-••••'
+  if (parts.length === 3) return parts[0] + '-' + parts[1] + '-••••'
+  if (String(code).length > 9) return String(code).slice(0, 7) + '••••'
+  return code
+}
+
 function expiryChip(l) {
   if (l.status === 'revoked') return { cls: 'ap-chip ap-chip-bad', txt: 'Revoked' }
   const n = daysLeft(l.expires_at)
@@ -116,6 +132,7 @@ export default function AgentDashboard() {
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState(null) // { ok, text }
   const [copiedId, setCopiedId] = useState(null)
+  const [revealedId, setRevealedId] = useState(null)
 
   const [sel, setSel] = useState(null)
   const [client, setClient] = useState(EMPTY_CLIENT)
@@ -338,7 +355,7 @@ export default function AgentDashboard() {
             <div className="ap-card">
               <strong>Next license expiry</strong>
               <p className="ap-muted">
-                {soonest.license_code} · {soonest.product_title} — {soonest.client_name}
+                {maskCode(soonest.license_code)} · {soonest.product_title} — {soonest.client_name}
                 <br />
                 Expires {fmtDate(soonest.expires_at)} ({daysLeft(soonest.expires_at)} days left)
               </p>
@@ -468,21 +485,34 @@ export default function AgentDashboard() {
           )}
           {licenses.map((l) => {
             const c = expiryChip(l)
+            const shown = l.license_code
+              ? (revealedId === l.id ? l.license_code : maskCode(l.license_code))
+              : '(code coming)'
             return (
               <div key={l.id} className="ap-card">
                 <div className="ap-row">
-                  <strong className="ap-code">{l.license_code || '(code coming)'}</strong>
+                  <strong className="ap-code">{shown}</strong>
                   <span className={c.cls}>{c.txt}</span>
                 </div>
                 <p className="ap-muted">
                   {l.product_title} — {l.client_name}{l.client_org ? ' (' + l.client_org + ')' : ''}
                   <br />
-                  Started {fmtDate(l.starts_at)} · {l.expires_at ? 'Expires ' + fmtDate(l.expires_at) : 'One-time — no expiry'}
+                  Started {fmtDate(l.starts_at)} ·{' '}
+                  {l.expires_at
+                    ? 'Expires ' + fmtDate(l.expires_at) + ' (' + daysLeft(l.expires_at) + ' days left)'
+                    : 'One-time — no expiry'}
                 </p>
                 {l.license_code ? (
                   <div className="ap-actions">
                     <button type="button" className="ap-btn-sm" onClick={() => copyCode(l)}>
                       {copiedId === l.id ? 'Copied' : 'Copy code'}
+                    </button>
+                    <button
+                      type="button"
+                      className="ap-btn-sm ap-btn-ghost"
+                      onClick={() => setRevealedId(revealedId === l.id ? null : l.id)}
+                    >
+                      {revealedId === l.id ? 'Hide' : 'Show'}
                     </button>
                   </div>
                 ) : null}
