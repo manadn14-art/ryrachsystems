@@ -139,6 +139,9 @@ export default function Admin() {
   // ----- requests tab: manual license keys (request id -> typed key) -----
   const [licKeys, setLicKeys] = useState({})
 
+  // ----- admin gate: null = checking, true = admin, false = locked -----
+  const [adminOk, setAdminOk] = useState(null)
+
   // ----- prices tab -----
   const [newProduct, setNewProduct] = useState(null) // { title, blurb, activation_fee_mk }
   const [planDraft, setPlanDraft] = useState(null) // { product_id, plan_name, price_mk, period_months }
@@ -240,6 +243,15 @@ export default function Admin() {
     if (tab === 'prices') loadPrices()
     if (tab === 'settings') loadSettings()
   }, [tab, user])
+
+  // ADMIN GATE — decided by the DATABASE, not by this page: after any
+  // login, the page asks admin_check() (the email allow-list in
+  // lock-admin.sql). A non-admin account only ever sees a locked screen.
+  useEffect(() => {
+    if (!user) { setAdminOk(null); return }
+    setAdminOk(null)
+    callRpc('admin_check', {}).then((r) => setAdminOk(!!(r && r.ok)))
+  }, [user])
 
   // ---------- auth actions ----------
   async function doAuth(e) {
@@ -638,6 +650,37 @@ export default function Admin() {
               </button>
             </div>
           </form>
+        </div>
+      </div>
+    )
+  }
+
+  if (adminOk === null) {
+    return (
+      <div className="adm-wrap">
+        <style>{CSS}</style>
+        <p className="adm-muted" style={{ textAlign: 'center', marginTop: 48 }}>Checking your admin access…</p>
+      </div>
+    )
+  }
+
+  if (adminOk === false) {
+    return (
+      <div className="adm-wrap">
+        <style>{CSS}</style>
+        <div className="adm-card adm-login">
+          <h1 style={{ marginTop: 0, color: '#b91c1c', fontSize: 20 }}>Not an admin</h1>
+          <p className="adm-muted">
+            You are signed in as <strong>{user.email}</strong>, but this email is not on the admin
+            list — the dashboard stays locked and the database refuses every change.
+          </p>
+          <p className="adm-muted">
+            To make this account an admin, the owner adds the email in Supabase →
+            Table Editor → <strong>admin_emails</strong>. Or sign out and use the listed admin Gmail.
+          </p>
+          <div className="adm-actions">
+            <button className="adm-btn" onClick={doSignOut}>Sign out</button>
+          </div>
         </div>
       </div>
     )
