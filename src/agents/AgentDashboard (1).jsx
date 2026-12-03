@@ -9,6 +9,8 @@
 //     details, follow paid/rejected status and live balance.
 //   - Materials tab: flyers, PDFs, audio and price sheets per
 //     system — read in preview, download or listen.
+//   - Bundles: every claim carries the phone number the bundle
+//     must reach (pre-filled from the profile, editable each time).
 //   - One-time onboarding: before the first bundle claim the
 //     agent signs the agent agreement (MOU) with a finger
 //     signature and uploads ID front, ID back and a selfie
@@ -19,7 +21,6 @@ import { useNavigate } from 'react-router-dom'
 import {
   mk,
   agentDashboard,
-  agentClaimBundle,
   agentCreateRequest,
   agentRecordPayment,
   agentLogout,
@@ -275,6 +276,9 @@ export default function AgentDashboard() {
   // ----- materials tab -----
   const [matFilter, setMatFilter] = useState('all')
 
+  // ----- bundles tab (phone number the bundle must reach) -----
+  const [claimPhone, setClaimPhone] = useState('')
+
   // ----- onboarding (one-time MOU + ID) -----
   const sigRef = useRef(null)
   const drawingRef = useRef(false)
@@ -299,6 +303,14 @@ export default function AgentDashboard() {
   }
 
   useEffect(() => { refresh() }, [])
+
+  // Prefill the bundle phone: the agent's last claim number if there is
+  // one, otherwise their own profile phone. Editable on every claim.
+  useEffect(() => {
+    if (!data) return
+    const last = (data.claims || []).find((c) => c.phone_number)
+    setClaimPhone((last && last.phone_number) || (data.agent && data.agent.phone) || '')
+  }, [data])
 
   // Fresh signature pad every time the onboarding form appears
   useEffect(() => {
@@ -560,12 +572,17 @@ export default function AgentDashboard() {
   }
 
   async function doClaim() {
+    const phone = (claimPhone || '').trim()
+    if (!phone) {
+      setFlash({ ok: false, text: 'Type the phone number that should receive the bundle first.' })
+      return
+    }
     setBusy(true)
     setFlash(null)
-    const res = await agentClaimBundle()
+    const res = await rpcAgent('agent_claim_bundle', { p_phone: phone })
     setBusy(false)
     if (res.ok) {
-      setFlash({ ok: true, text: 'Claim sent! It now waits for the admin to authorise it.' })
+      setFlash({ ok: true, text: 'Claim sent — the bundle for ' + phone + ' now waits for the admin to authorise it.' })
       refresh()
     } else {
       setFlash({ ok: false, text: res.error })
@@ -748,6 +765,24 @@ export default function AgentDashboard() {
           <strong>Your monthly allowance</strong>
           <p className="ap-big">{dataGb} GB data + {mk(callsMk)} calls</p>
           <p className="ap-muted">Claims are open day {openDay}–{closeDay} of every month, once per month.</p>
+
+          {!thisClaim && inWindow ? (
+            <div>
+              <label className="ap-label">Phone number that should RECEIVE the bundle *</label>
+              <input
+                className="ap-input"
+                inputMode="tel"
+                value={claimPhone}
+                onChange={(e) => setClaimPhone(e.target.value)}
+                placeholder="e.g. 0999 123 456"
+              />
+              <p className="ap-muted">
+                The data bundle is loaded straight onto this number — check it carefully. It is
+                pre-filled from your profile; change it any time.
+              </p>
+            </div>
+          ) : null}
+
           {thisClaim ? (
             <p>
               <span className={chipFor(thisClaim.status)}>{thisClaim.status}</span>{' '}
@@ -770,6 +805,7 @@ export default function AgentDashboard() {
           <div key={c.id} className="ap-card ap-row">
             <div>
               <strong>{c.month}</strong> — {c.data_gb} GB + {mk(c.calls_mk)}
+              {c.phone_number ? <span className="ap-muted"> · sent to {c.phone_number}</span> : null}
               {c.admin_note ? <p className="ap-muted">Admin: {c.admin_note}</p> : null}
             </div>
             <span className={chipFor(c.status)}>{c.status}</span>
