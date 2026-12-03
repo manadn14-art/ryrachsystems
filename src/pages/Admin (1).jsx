@@ -1035,8 +1035,9 @@ export default function Admin() {
       {tab === 'bundles' && (
         <div>
           <p className="adm-note">
-            Agents claim their monthly data + call bundle between the days you set in Settings — and only after
-            their agreement + ID check is approved (Onboarding tab). Approve to release it.
+            Agents claim their monthly data + call bundle between the days you set in Settings. Every claim
+            shows the phone number the bundle must be sent to. Claims only appear once their agreement +
+            ID check is approved (Onboarding tab). Approve to release it.
           </p>
           {(lists ? lists.claims : []).length === 0 && !loading ? <p className="adm-muted">No bundle claims yet.</p> : null}
           {(lists ? lists.claims : []).map((c) => (
@@ -1047,6 +1048,11 @@ export default function Admin() {
                   <div className="adm-muted">
                     {c.month} · {c.data_gb} GB + {fmtMK(c.calls_mk)} calls · {fmtDate(c.claimed_at)}
                   </div>
+                  {c.phone_number ? (
+                    <div className="adm-muted">
+                      Send bundle to: <strong>{c.phone_number}</strong>
+                    </div>
+                  ) : null}
                   {c.admin_note ? <div className="adm-muted">Note: {c.admin_note}</div> : null}
                 </div>
                 <span className={chipCls(c.status)}>{c.status}</span>
