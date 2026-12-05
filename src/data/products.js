@@ -85,8 +85,12 @@ export const products = [
     featured: false,
     tagline: 'Your company devices, managed from one place.',
     description:
-      'Centralized management and operational visibility for company-owned devices and business workflows — enrol devices, control applications and keep administrators informed.',
+      'Centralized management and operational visibility for company-owned devices and business workflows — enrol devices, control applications and keep administrators informed. It also automates all IoT devices, runs the PAYG (pay-as-you-go) billing system, offers API integrations and tracks every device.',
     features: [
+      { title: 'IoT device automation', detail: 'Automates all IoT devices — managed in the same console as the rest of the fleet.' },
+      { title: 'PAYG billing system', detail: 'Built-in PAYG (pay-as-you-go) billing as part of the platform.' },
+      { title: 'API integrations', detail: 'Connects MDM with your other systems through APIs.' },
+      { title: 'Device tracking', detail: 'Tracks every enrolled device — location and status in one view.' },
       { title: 'Device management', detail: 'Enrol, group and track company-owned devices through their lifecycle.' },
       { title: 'Application management', detail: 'Control which apps are installed, updated or blocked on the fleet.' },
       { title: 'Business-device monitoring', detail: 'Operational health of the fleet: sync state, compliance, alerts.' },
