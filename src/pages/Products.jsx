@@ -51,7 +51,7 @@ export default function Products() {
                 <h2 className="h3 p-name"><Link to={`/products/${p.slug}`}>{p.name}</Link></h2>
                 <p className="p-desc">{p.description}</p>
                 <ul className="p-feats">
-                  {p.features.slice(0, 4).map((f) => (
+                  {p.features.slice(0, p.slug === 'mdm' ? p.features.length : 4).map((f) => (
                     <li key={f.title}><Icon name="check" size={14} /> {f.title}</li>
                   ))}
                 </ul>
